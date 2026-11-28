@@ -1,0 +1,7 @@
+{
+  "paper": "M",
+  "rows": 2,
+  "columns": 2,
+  "paintable": [[1, 1], [1, 2], [2, 1]],
+  "guides": []
+}

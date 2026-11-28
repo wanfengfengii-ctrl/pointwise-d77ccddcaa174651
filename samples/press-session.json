@@ -1,0 +1,13 @@
+{
+  "source": {
+    "paper": "R",
+    "rows": 1,
+    "columns": 4,
+    "paintable": ["1,1", "1,2", "1,3"],
+    "guides": [["1,1", "1,2"], ["1,2", "1,3"]],
+    "samples": [{"start": "1,1", "colour": "blue"}, {"start": "1,2", "colour": "red"}]
+  },
+  "sheet": "T-1",
+  "impressions": [["1,1"], ["1,2"], ["1,1"], ["1,2"], ["1,1"]],
+  "witness_cutoffs": [2, 3, 4, 5]
+}
