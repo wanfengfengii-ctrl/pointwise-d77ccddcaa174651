@@ -87,6 +87,10 @@ class Browser:
         self.opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
 
     def request(self, path: str, data: dict | None = None) -> Markup:
+        status, body, _content_type = self.raw(path, data)
+        return Markup(status, body)
+
+    def raw(self, path: str, data: dict | None = None) -> tuple[int, str, str]:
         payload = None if data is None else urlencode(data).encode('ascii')
         request = Request(self.base + path, data=payload)
         try:
@@ -94,7 +98,18 @@ class Browser:
         except HTTPError as error:
             response = error
         with response:
-            return Markup(response.code, response.read().decode('utf-8'))
+            return (response.code, response.read().decode('utf-8'),
+                    response.headers.get_content_type())
+
+    def document(self, path: str, data: dict | None = None) -> tuple[int, dict]:
+        status, body, content_type = self.raw(path, data)
+        if content_type != 'application/json':
+            raise AssertionError(f'Expected JSON from {path}, got {content_type}: {body[:200]}')
+        return status, json.loads(body)
+
+    def json_post(self, path: str, document: object) -> tuple[int, str]:
+        status, body, _content_type = self.raw(path, {'document': json.dumps(document)})
+        return status, body
 
     def workspace(self, paper='P') -> Markup:
         return self.request('/workspace?' + urlencode({'paper': paper}))

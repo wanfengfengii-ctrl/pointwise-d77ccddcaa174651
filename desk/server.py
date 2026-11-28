@@ -14,16 +14,24 @@ from guides.edit import edit_guide
 from paper.catalog import DuplicatePaper, PaperNotFound, register_paper
 from paper.grid import Cell
 from paper.lifecycle import PaperClosed
+from press import routes as press_routes
 from proof.archive import ProofNotFound, read_issued_proof
 from proof.eligibility import NoAppliedSamples
 from proof.issue import issue_proof
 from proof.print_view import render_print_proof, render_proof_not_found
+from reprint import routes as reprint_routes
 
 
 _ROUTE_METHODS = {
     '/': 'GET', '/papers': 'POST', '/workspace': 'GET', '/guides': 'POST',
     '/previews': 'POST', '/confirm': 'POST', '/samples': 'GET', '/proofs': 'GET, POST',
+    '/press': 'GET', '/press/sources': 'POST', '/press/source': 'GET',
+    '/press/sheets': 'POST', '/press/impressions': 'POST', '/press/receipt': 'GET',
+    '/press/witness': 'GET',
+    '/reprints': 'GET', '/reprint/source': 'GET', '/reprint/inbox': 'POST',
+    '/reprint/reviews': 'POST', '/reprint/sign': 'GET, POST',
 }
+_HTML = 'text/html; charset=utf-8'
 _MAX_BODY = 1024 * 1024
 
 
@@ -97,7 +105,19 @@ def _proof_page(database: sqlite3.Connection, number: int) -> tuple[int, str]:
 
 
 def dispatch_request(database: sqlite3.Connection, method: str, path: str,
-                     fields: dict[str, list[str]]) -> tuple[int, str]:
+                     fields: dict[str, list[str]]) -> tuple[int, str, str]:
+    routed = press_routes.route(database, method, path, fields)
+    if routed is not None:
+        return routed
+    routed = reprint_routes.route(database, method, path, fields)
+    if routed is not None:
+        return routed
+    status, body = _workshop_request(database, method, path, fields)
+    return status, body, _HTML
+
+
+def _workshop_request(database: sqlite3.Connection, method: str, path: str,
+                      fields: dict[str, list[str]]) -> tuple[int, str]:
     methods = _ROUTE_METHODS.get(path)
     if methods is None:
         return HTTPStatus.NOT_FOUND, render_rejection('没有这个工作坊入口。')
@@ -174,17 +194,20 @@ class WorkshopRequestHandler(BaseHTTPRequestHandler):
 
         try:
             with closing(self.server.open_database()) as database:
-                status, body = dispatch_request(database, self.command, target.path, fields)
+                status, body, content_type = dispatch_request(
+                    database, self.command, target.path, fields)
         except sqlite3.Error as error:
             self.log_error('Database request failed: %s', error)
             status = HTTPStatus.INTERNAL_SERVER_ERROR
             body = render_rejection('暂时无法办理，请从工作台查回办理结果。')
-        self._send(status, body, _ROUTE_METHODS.get(target.path))
+            content_type = _HTML
+        self._send(status, body, _ROUTE_METHODS.get(target.path), content_type)
 
-    def _send(self, status: int, body: str, allow: str | None = None) -> None:
+    def _send(self, status: int, body: str, allow: str | None = None,
+              content_type: str = _HTML) -> None:
         payload = body.encode('utf-8')
         self.send_response(status)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(payload)))
         self.send_header('Cache-Control', 'no-store')
         if status == HTTPStatus.METHOD_NOT_ALLOWED and allow:
